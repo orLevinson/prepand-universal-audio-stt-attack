@@ -1,43 +1,44 @@
+# Universal prepended audio attack on Whisper
 
-# prepand universal audio stt attack
+Trains a single 0.5-second audio clip that, when prepended to speech, pushes OpenAI's Whisper `base` model to end its transcription immediately.
 
+## What it does
 
-This project aims to create an attacked aimed to obfuscate audio from Whisper-base STT model.
+Whisper decodes text token by token and stops at an `<|endoftext|>` token. This project optimises one short "universal" audio prefix so that, for any utterance it is placed in front of, the first predicted token is `<|endoftext|>`. The aim is to mute or obfuscate the transcription of the speech that follows.
 
-*I hope you will understand the code, because I don't.*
+## How it works
 
-## Install dependencies
+- The prefix is a raw waveform tensor (0.5 s at 16 kHz), initialised with random noise and marked as the only trainable parameter.
+- Training data: English clips from the `google/fleurs` (`en_us`) dataset, each cut or padded to 2 seconds.
+- Each step concatenates prefix + clip, pads to Whisper's 30-second window, computes the log-mel spectrogram and runs Whisper's encoder and decoder.
+- Loss: cross-entropy between the decoder's next-token logits and the `<|endoftext|>` token. Optimiser: Adam, learning rate 1e-2, 30 epochs.
 
-This code runs on python. To run the code and generate the universal audio download the following dependencies:
+Two variants:
+
+- `english-multilangual/`: decoder prompt is the start-of-transcript token only; 500 training clips.
+- `english-targeted/`: decoder prompt is start-of-transcript plus the English language token; 100 training clips.
+
+Each folder also contains an already-trained prefix.
+
+## Tech stack
+
+Python, PyTorch, torchaudio, openai-whisper, Hugging Face `datasets`, ffmpeg.
+
+## Running
 
 ```bash
 pip install torch torchaudio datasets git+https://github.com/openai/whisper.git
+sudo apt-get install ffmpeg   # Ubuntu-based systems
+
+cd english-multilangual && python main6-multilanguage.py
+# or
+cd english-targeted && python main6-targeted.py
 ```
-and also install the latest ffmpeg (this is for ubuntu-based systems):
 
-```bash
-sudo apt-get install ffmpeg
-```
+To use a prefix, prepend the generated WAV to an existing audio file and transcribe the result with Whisper.
 
-## Run the code
+## Status and limitations
 
-Just run it regulary, you've got 2 working versions:
-```bash
-english-multilingual
-english-targeted
-```
-those are for different configs of the model (during transcribe, choose whether the model will be multilingual or only english).
-
-## Use the audio
-
-To use the adversary audio you've got, you have to prepand it to an already existing audio file, and then feed it to whisper to transcribe. If all works good you should get gibberish after running whisper every time.
-
-There are already a working sample inside every folder called ```sample.wav``` and ```universal_endoftext_prefix.wav``` that holds and already trained adversary audio.
-
-### Have fun! 
-
-
-## Authors
-
-- [@orLevinson](https://www.github.com/orLevinson)
-
+- Research prototype; trained and targeted at Whisper `base` only.
+- No evaluation script is included.
+- The prefix amplitude is not constrained, so the clip is not designed to be inaudible.
